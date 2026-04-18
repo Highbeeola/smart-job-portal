@@ -41,3 +41,11 @@ export async function signup(formData: FormData) {
   revalidatePath("/", "layout");
   redirect("/dashboard");
 }
+// Add this to the bottom of app/login/actions.ts
+export async function logout() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+
+  revalidatePath("/", "layout");
+  redirect("/");
+}
