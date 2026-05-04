@@ -15,47 +15,37 @@ export default async function InterviewPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
-    redirect("/login");
-  }
+  if (!user) redirect("/login");
 
-  // 1. Explicitly check if profile exists
+  // We still need to ensure the profile exists
   const { data: profile } = await supabase
     .from("profiles")
     .select("id")
     .eq("id", user.id)
     .maybeSingle();
 
-  // 2. If no profile, force create it and catch any errors
   if (!profile) {
     const { error: profileError } = await supabase.from("profiles").insert({
       id: user.id,
       email: user.email || "unknown@email.com",
-      full_name: user.email?.split("@")[0] || "Candidate", // Default name
+      full_name: "Candidate",
       role: "candidate",
     });
-
-    // If Supabase RLS policies block this insert, we must stop and show the error.
     if (profileError) {
-      throw new Error(
-        `CRITICAL: Profile Creation Failed. Could not start interview. Reason: ${profileError.message}`,
-      );
+      throw new Error(`Profile Creation Failed: ${profileError.message}`);
     }
   }
 
-  // 3. Fetch Job Details
+  // Fetch Job Details
   const { data: job } = await supabase
     .from("jobs")
     .select("*")
     .eq("id", jobId)
     .single();
 
-  if (!job) {
-    // If the job ID is invalid, send user back to the dashboard.
-    redirect("/dashboard");
-  }
+  if (!job) redirect("/dashboard");
 
-  // 4. Fetch User's most recent CV Data
+  // Fetch User's CV Data for AI context
   const { data: cvData } = await supabase
     .from("cv_data")
     .select("extracted_data")
@@ -64,40 +54,36 @@ export default async function InterviewPage({
     .limit(1)
     .maybeSingle();
 
-  // Safely extract the skills array
   const skills: string[] = Array.isArray(cvData?.extracted_data?.skills)
     ? cvData.extracted_data.skills
     : [];
 
-  // 5. Find or Create the Interview Session
-  let { data: session } = await supabase
+  // 🟢 THE FIX: We no longer look for old sessions. We always create a new one.
+  // This ensures a fresh start every single time the user clicks "Practice".
+  const { data: newSession, error: sessionError } = await supabase
     .from("interview_sessions")
-    .select("*")
-    .eq("candidate_id", user.id)
-    .eq("job_id", jobId)
-    .eq("status", "in_progress")
-    .maybeSingle();
+    .insert({
+      candidate_id: user.id,
+      job_id: jobId,
+      chat_history: [], // Always start with a blank history
+      status: "in_progress",
+    })
+    .select()
+    .single();
 
-  if (!session) {
-    const { data: newSession, error: sessionError } = await supabase
-      .from("interview_sessions")
-      .insert({
-        candidate_id: user.id,
-        job_id: jobId,
-        chat_history: [],
-        status: "in_progress",
-      })
-      .select()
-      .single();
-
-    // If this fails, it's likely a foreign key issue with jobs or profiles.
-    if (sessionError) {
-      throw new Error(
-        `Session Creation Error: ${sessionError.message} - Details: ${sessionError.details}`,
-      );
-    }
-    session = newSession;
+  if (sessionError) {
+    console.error(
+      "Critical: Could not create new interview session.",
+      sessionError,
+    );
+    // Redirect with an error message if the session can't be created
+    return redirect(
+      "/dashboard?message=Could not start the interview session.",
+    );
   }
+
+  // The session is now guaranteed to be the fresh one we just created.
+  const session = newSession;
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">

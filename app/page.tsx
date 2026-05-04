@@ -1,34 +1,50 @@
-// app/page.tsx
 import Link from "next/link";
+import { createClient } from "@/utils/supabase/server";
+import { redirect } from "next/navigation";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    if (profile?.role === "employer") {
+      redirect("/employer/dashboard");
+    } else {
+      redirect("/dashboard");
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-      <div className="max-w-3xl text-center space-y-6">
-        <h1 className="text-5xl font-extrabold text-blue-600 tracking-tight">
-          Smart Job Portal
-        </h1>
-
-        <p className="text-xl text-gray-600">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-gray-50 p-8 text-center">
+      <div className="max-w-2xl">
+        <h1 className="text-5xl font-bold text-blue-700">Smart Job Portal</h1>
+        <p className="mt-4 text-lg text-gray-600">
           AI-powered interview preparation, CV analysis, and skill gap detection
           to boost your employability.
         </p>
-
-        <div className="flex items-center justify-center gap-4 pt-4">
+        <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
           <Link
-            href="/login"
-            className="rounded-lg bg-blue-600 px-6 py-3 text-white font-medium hover:bg-blue-700 transition shadow-md"
+            href="/login?role=candidate"
+            className="w-full sm:w-auto rounded-lg bg-blue-600 px-8 py-3 text-base font-medium text-white shadow-md hover:bg-blue-700 transition"
           >
             Candidate Login
           </Link>
           <Link
-            href="/login"
-            className="rounded-lg bg-white border-2 border-blue-600 px-6 py-3 text-blue-600 font-medium hover:bg-blue-50 transition"
+            href="/login?role=employer"
+            className="w-full sm:w-auto rounded-lg border-2 border-gray-300 px-8 py-3 text-base font-medium text-gray-700 shadow-sm hover:bg-gray-100 transition"
           >
             Employer Access
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
