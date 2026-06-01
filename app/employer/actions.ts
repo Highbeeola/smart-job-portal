@@ -37,6 +37,7 @@ export async function createJob(formData: FormData) {
     employer_id: user.id, // Link the job to the employer
     job_type: formData.get("job_type") as string,
     salary_range: formData.get("salary_range") as string,
+     employer_email: user.email,
   };
 
   // 4. Insert into the database
